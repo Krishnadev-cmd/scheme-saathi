@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isIsoDate } from "./dates";
 import type { EligibilityRules, Scheme } from "./types";
 
 const OCC = ["farmer", "student", "salaried", "self_employed", "street_vendor", "artisan", "labourer", "homemaker", "unemployed", "retired"] as const;
@@ -25,7 +26,7 @@ const RuleSet: z.ZodType<EligibilityRules> = z.lazy(() =>
 
 const date = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD")
+  .refine(isIsoDate, "Dates must be real dates written as YYYY-MM-DD")
   .optional();
 
 const text = (label: string) => z.string().trim().min(1, `${label} (English) is required`);

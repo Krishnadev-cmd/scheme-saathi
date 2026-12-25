@@ -11,7 +11,7 @@ export function fmt(template: string, vars: Record<string, string | number>): st
 
 export function formatDate(iso: string, lang: Lang): string {
   const locale = { en: "en-IN", hi: "hi-IN", ml: "ml-IN" }[lang];
-  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 export const STR = {
@@ -282,6 +282,12 @@ export const STATES: { name: string; aliases: string[] }[] = [
   { name: "Puducherry", aliases: ["पुडुचेरी", "പുതുച്ചേരി", "pondicherry"] },
 ];
 
+/** Whole words for Latin names, so "Bengaluru" isn't West Bengal and "Goalpara" isn't Goa. */
+function mentions(text: string, name: string): boolean {
+  if (!/^[a-z&\s]+$/.test(name)) return text.includes(name);
+  return new RegExp(`(?<![a-z])${name}(?![a-z])`).test(text);
+}
+
 export function matchState(input: string): string | undefined {
   const s = input.trim().toLowerCase();
   if (!s) return undefined;
@@ -291,7 +297,7 @@ export function matchState(input: string): string | undefined {
   // Loose match for longer inputs like "I live in Kerala"
   for (const st of STATES) {
     const names = [st.name, ...st.aliases.filter((a) => a.length > 3)];
-    if (names.some((n) => s.includes(n.toLowerCase()))) return st.name;
+    if (names.some((n) => mentions(s, n.toLowerCase()))) return st.name;
   }
   return undefined;
 }

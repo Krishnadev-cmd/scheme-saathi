@@ -1,3 +1,4 @@
+import { istDate } from "./dates";
 import type { EligibilityRules, Profile, Scheme } from "./types";
 
 /**
@@ -26,7 +27,7 @@ export type WindowStatus = "rolling" | "open" | "upcoming" | "closed";
 
 export function windowStatus(s: Scheme, now = new Date()): WindowStatus {
   if (!s.openDate && !s.closeDate) return "rolling";
-  const day = now.toISOString().slice(0, 10);
+  const day = istDate(now);
   if (s.openDate && day < s.openDate) return "upcoming";
   if (s.closeDate && day > s.closeDate) return "closed";
   return "open";

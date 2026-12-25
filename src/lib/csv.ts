@@ -3,7 +3,7 @@ type Cell = string | number | boolean | null | undefined;
 function cell(v: Cell): string {
   let s = v == null ? "" : String(v);
   // Spreadsheet formula injection guard: a leading = + - @ would be run as a formula.
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

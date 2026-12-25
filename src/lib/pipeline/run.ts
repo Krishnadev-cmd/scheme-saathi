@@ -10,6 +10,7 @@ import {
   tryStartPipelineRun,
   updatePipelineLog,
 } from "../db";
+import { isIsoDate, istDate } from "../dates";
 import { env } from "../env";
 import { extractSchemes, llmEnabled, type ExtractedScheme } from "../llm";
 import { log as logger } from "../log";
@@ -26,11 +27,11 @@ const slug = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
-    .slice(0, 60);
+    .slice(0, 45); // "scheme:<id>-<suffix>" must fit Telegram's 64 byte button id
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined);
+const isoDate = (s: string | null | undefined) => (s && isIsoDate(s) ? s : undefined);
 
 function findExisting(name: string, all: Scheme[]): Scheme | undefined {
   const n = norm(name);
@@ -62,7 +63,7 @@ const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
 /** Parses 31-10-2026, 31/10/2026, 31.10.2026 or 31 Oct 2026 / October 31, 2026. */
 export function parseLooseDate(s: string): string | undefined {
   let m = s.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  if (m) return isoDate(`${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`);
   m = s.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTHS})[a-z]*,?\\s+(20\\d{2})\\b`, "i"));
   if (!m) {
     const m2 = s.match(new RegExp(`\\b(${MONTHS})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, "i"));
@@ -70,7 +71,7 @@ export function parseLooseDate(s: string): string | undefined {
   }
   if (!m) return undefined;
   const month = MONTHS.split("|").indexOf(m[2].slice(0, 3).toLowerCase()) + 1;
-  return `${m[3]}-${String(month).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return isoDate(`${m[3]}-${String(month).padStart(2, "0")}-${m[1].padStart(2, "0")}`);
 }
 
 /**
@@ -140,7 +141,7 @@ export async function executePipelineRun(
     const text = log.join("\n");
     pending = pending.then(() => updatePipelineLog(runId, text)).catch(() => {});
   };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istDate();
   const failedSources: string[] = [];
   let newForReview = 0;
   let windowsForReview = 0;

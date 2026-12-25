@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { isAdmin } from "@/lib/admin-auth";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { listSchemes, listUsers } from "@/lib/db";
@@ -12,6 +12,7 @@ import {
   STR,
   YES_NO,
 } from "@/lib/i18n";
+import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 import { describeRules } from "@/lib/review";
 import type { Localized } from "@/lib/types";
@@ -19,8 +20,9 @@ import type { Localized } from "@/lib/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Chat ids are personal data: exports carry a one-way pseudonym instead.
-const pseudonym = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 12);
+// Chat ids are personal data: exports carry a keyed one-way code instead. The key matters:
+// phone numbers are few enough that a plain hash could be reversed by trying them all.
+const pseudonym = (id: string) => createHmac("sha256", env().adminToken ?? "development").update(id).digest("hex").slice(0, 12);
 const day = () => new Date().toISOString().slice(0, 10);
 
 async function users() {

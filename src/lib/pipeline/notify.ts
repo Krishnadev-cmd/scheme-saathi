@@ -1,5 +1,6 @@
 import { notifyUser } from "../channels";
 import { listUsers, markNotified, unmarkNotified, wasNotified } from "../db";
+import { daysUntil } from "../dates";
 import { isLive, passes, windowStatus } from "../eligibility";
 import { STR, fmt, formatDate, t } from "../i18n";
 import type { Scheme } from "../types";
@@ -8,18 +9,14 @@ const CLOSING_SOON_DAYS = 3;
 // Stay well under channel rate limits.
 const pause = () => new Promise((r) => setTimeout(r, 50));
 
-function daysUntil(iso: string, now: Date): number {
-  return Math.ceil((Date.parse(iso + "T23:59:59") - now.getTime()) / 86_400_000);
-}
-
 /**
- * Alerts subscribed, eligible users about
+ * Alerts subscribed, eligible users who gave consent about
  *  - schemes whose application window is open (or that the pipeline just discovered), once;
  *  - windows closing within CLOSING_SOON_DAYS, once.
  * Seed schemes without a window are always available, so they never trigger alerts.
  */
 export async function notifyUsers(schemes: Scheme[], newlyDiscovered: Set<string>, now = new Date()) {
-  const users = (await listUsers()).filter((u) => u.subscribed && u.step === "done" && u.channel !== "web");
+  const users = (await listUsers()).filter((u) => u.subscribed && !!u.consentAt && u.step === "done" && u.channel !== "web");
   let sent = 0;
   let skipped = 0;
 

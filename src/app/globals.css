@@ -6,12 +6,12 @@
   /* Brand */
   --brand: #2aabee;       /* Telegram blue: logo, accents, fills (decorative; 2.6:1 with white) */
   --brand-2: #229ed9;     /* secondary Telegram blue: icons */
-  --action: #1877bc;      /* deeper Telegram blue: buttons + links (4.8:1 with white) */
+  --action: #156ca9;      /* deeper Telegram blue: buttons + links (at least 4.5:1 on white and --sky-soft) */
   --action-hover: #1569a8;
   --night: #17212b;       /* Telegram dark theme: headings, dark bands */
   --night-2: #242f3d;     /* raised surface on --night */
   --bubble-out: #eeffde;  /* Telegram outgoing bubble */
-  --tick: #4fae4e;        /* Telegram read ticks */
+  --tick: #35783a;        /* read ticks and time on green bubbles (at least 4.5:1) */
   --wall: #d5e3ee;        /* chat wallpaper */
   --mist: #eef4f9;        /* cool section background */
   --white: #ffffff;
@@ -19,7 +19,7 @@
   /* Neutrals */
   --ink: #0f1a24;         /* body text */
   --ink-2: #3d4a57;       /* secondary text (8.7:1 on white) */
-  --ink-3: #657585;       /* tertiary text, captions (4.7:1 on white) */
+  --ink-3: #5c6b7a;       /* tertiary text, captions (at least 4.5:1 on white and tinted backgrounds) */
   --line: #e1e8ee;
   --line-strong: #c9d5df;
   --sky-soft: #e8f4fc;    /* tinted card on white */

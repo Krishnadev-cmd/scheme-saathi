@@ -12,14 +12,15 @@ export default function TaglineReveal({ lines }: { lines: string[] }) {
   useEffect(() => {
     const words = root.current?.querySelectorAll<HTMLSpanElement>("[data-word]");
     if (!words?.length) return;
-    // Trigger line sits 35% up from the bottom of the viewport.
+    // Trigger line sits 35% up from the bottom of the viewport. Everything above it counts, even
+    // far off screen, so jumping past the tagline (nav links, End key) lights it up too.
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          (e.target as HTMLElement).dataset.on = String(e.isIntersecting || e.boundingClientRect.top < 0);
+          (e.target as HTMLElement).dataset.on = String(e.isIntersecting);
         }
       },
-      { rootMargin: "0px 0px -35% 0px", threshold: 1 },
+      { rootMargin: "100000px 0px -35% 0px", threshold: 1 },
     );
     words.forEach((w) => io.observe(w));
     return () => io.disconnect();

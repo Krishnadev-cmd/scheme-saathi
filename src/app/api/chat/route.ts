@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { handleMessage } from "@/lib/agent";
 import { getOrCreateUser, hitRateLimit } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -5,6 +6,8 @@ import { log } from "@/lib/log";
 import { clientIp } from "@/lib/security";
 
 export const runtime = "nodejs";
+
+const Body = z.object({ sessionId: z.unknown(), text: z.string().nullish(), optionId: z.string().nullish() });
 
 /** Web simulator: lets you try the exact bot flow from the browser. */
 export async function POST(req: Request) {
@@ -20,14 +23,16 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { sessionId?: string; text?: string; optionId?: string };
+  let json: unknown;
   try {
-    body = await req.json();
+    json = await req.json();
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const { sessionId, text, optionId } = body;
-  if (!sessionId || !/^[\w-]{8,64}$/.test(sessionId)) {
+  const body = Body.safeParse(json);
+  if (!body.success) return Response.json({ error: "Invalid message" }, { status: 400 });
+  const { sessionId, text, optionId } = body.data;
+  if (typeof sessionId !== "string" || !/^[\w-]{8,64}$/.test(sessionId)) {
     return Response.json({ error: "sessionId required" }, { status: 400 });
   }
   if ((text?.length ?? 0) > 1000 || (optionId?.length ?? 0) > 200) {
@@ -35,7 +40,7 @@ export async function POST(req: Request) {
   }
   try {
     const user = await getOrCreateUser("web", sessionId);
-    const replies = await handleMessage(user, { text: text ?? "", optionId });
+    const replies = await handleMessage(user, { text: text ?? "", optionId: optionId ?? undefined });
     return Response.json({ replies });
   } catch (err) {
     log.error("chat error", { err });

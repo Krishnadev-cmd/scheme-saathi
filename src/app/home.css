@@ -59,7 +59,7 @@
 }
 /* Telegram style: light header, blue status text, cool wallpaper */
 .chat-header { display: flex; align-items: center; gap: var(--s-100); padding: var(--s-100) var(--s-200); background: var(--white); color: var(--ink); border-bottom: 1px solid var(--line); }
-.chat-avatar { width: 40px; height: 40px; border-radius: var(--r-full); background: var(--brand); color: var(--white); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.chat-avatar { width: 40px; height: 40px; border-radius: var(--r-full); background: var(--action); color: var(--white); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
 .chat-title { font-weight: 600; font-size: 16px; line-height: 24px; }
 .chat-sub { font-size: 12px; line-height: 16px; color: var(--action); }
 .chat-body { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-75); padding: var(--s-200) var(--s-100); justify-content: flex-end; }

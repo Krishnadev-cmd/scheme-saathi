@@ -1,6 +1,6 @@
 import { deleteUser, incrementCounter, listSchemes, getScheme, saveUser } from "./db";
 import { env } from "./env";
-import { matchSchemes, windowStatus } from "./eligibility";
+import { isLive, matchSchemes, windowStatus } from "./eligibility";
 import {
   AREA_OPTIONS,
   CATEGORY_OPTIONS,
@@ -107,14 +107,22 @@ function firstUnanswered(p: Profile): Step {
 
 // Identity numbers we must never collect: Aadhaar (12 digits), PAN, card numbers, passport.
 const SENSITIVE = [
-  /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/,
+  /\b\d{4}[\s.-]?\d{4}[\s.-]?\d{4}\b/,
   /\b[A-Z]{5}\d{4}[A-Z]\b/i,
-  /\b(?:\d[\s-]?){13,19}\b/,
-  /\b[A-Z]\d{7}\b/,
+  /\b(?:\d[\s.-]?){13,19}\b/,
+  /\b[A-Z]\d{7}\b/i,
 ];
 
+/** Converts Hindi (०-९) and Malayalam (൦-൯) digits to 0-9. */
+export function toAsciiDigits(s: string): string {
+  return s
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u0D66-\u0D6F]/g, (d) => String(d.charCodeAt(0) - 0x0d66));
+}
+
 export function containsSensitiveData(text: string): boolean {
-  return SENSITIVE.some((re) => re.test(text));
+  const s = toAsciiDigits(text);
+  return SENSITIVE.some((re) => re.test(s));
 }
 
 const COMMANDS: Record<string, string[]> = {
@@ -134,8 +142,9 @@ function command(text: string): string | undefined {
   return Object.keys(COMMANDS).find((k) => COMMANDS[k].includes(s));
 }
 
-function choiceOptions(def: ChoiceDef, lang: Lang): OutOption[] {
-  return def.map((o) => ({ id: o.id, label: t(o.label, lang) }));
+/** Button ids carry their question ("bpl:yes"), so a double tap or an old button can't answer another one. */
+function choiceOptions(step: Step, def: ChoiceDef, lang: Lang): OutOption[] {
+  return def.map((o) => ({ id: `${step}:${o.id}`, label: t(o.label, lang) }));
 }
 
 function consentPrompt(lang: Lang): OutMessage {
@@ -153,7 +162,7 @@ function ask(step: Step, lang: Lang): OutMessage {
   if (step === "consent") return consentPrompt(lang);
   if (step === "done") return { text: "" };
   const def = CHOICES[step];
-  return { text: t(QUESTION[step], lang), options: def ? choiceOptions(def, lang) : undefined };
+  return { text: t(QUESTION[step], lang), options: def ? choiceOptions(step, def, lang) : undefined };
 }
 
 /** Resolves a reply to an option id: tapped button, number, label in any language, then Groq. */
@@ -173,6 +182,29 @@ async function resolveChoice(input: Incoming, def: { id: string; label: Localize
     input.text,
     def.map((o) => ({ id: o.id, label: typeof o.label === "string" ? o.label : o.label.en })),
   );
+}
+
+/** True when the reply is the given button label, typed out in any language. */
+function isLabel(label: Localized, text: string): boolean {
+  const s = text.trim().toLowerCase();
+  return Object.values(label).some((l) => l?.toLowerCase() === s);
+}
+
+function parseAge(text: string): number | undefined {
+  const s = text.trim();
+  if (/^-\s*\d/.test(s)) return undefined;
+  // Whole numbers only: "1000" must not be read as 100, nor "2.5" as 2.
+  const n = Number(s.match(/(?<!\d|\d\.)\d+(?!\d|\.\d)/)?.[0]);
+  return n >= 1 && n <= 120 ? n : undefined;
+}
+
+/** Finds a tapped scheme. Telegram cuts button ids at 64 bytes, so long ids match by prefix. */
+async function tappedScheme(optionId: string): Promise<Scheme | undefined> {
+  const id = optionId.slice("scheme:".length);
+  const s =
+    (await getScheme(id)) ??
+    (optionId.length === 64 ? (await listSchemes()).find((x) => x.id.startsWith(id)) : undefined);
+  return s && isLive(s) ? s : undefined;
 }
 
 function menu(user: User): OutMessage {
@@ -225,10 +257,12 @@ async function applyAnswer(user: User, input: Incoming): Promise<OutMessage | nu
   const p = user.profile;
   const step = user.step;
 
+  // Typed questions have no buttons, so a tap here is an old button.
+  if (input.optionId && (step === "age" || step === "state")) return ask(step, L);
+
   if (step === "age") {
-    let age = Number(input.text.match(/\d{1,3}/)?.[0]);
-    if (!age) age = Number(await interpretValue("age", input.text));
-    if (!age || age < 1 || age > 120) return { text: t(STR.invalidAge, L) };
+    const age = parseAge(input.text) ?? parseAge((await interpretValue("age", input.text)) ?? "");
+    if (!age) return { text: t(STR.invalidAge, L) };
     p.age = age;
     return null;
   }
@@ -246,7 +280,7 @@ async function applyAnswer(user: User, input: Incoming): Promise<OutMessage | nu
   const def = CHOICES[step];
   if (!def) return null;
   const id = await resolveChoice(input, def, t(QUESTION[step as keyof typeof QUESTION], "en"));
-  if (!id) return { text: t(STR.invalid, L), options: choiceOptions(def, L) };
+  if (!id) return { text: t(STR.invalid, L), options: choiceOptions(step, def, L) };
 
   switch (step) {
     case "gender":
@@ -281,7 +315,8 @@ async function applyAnswer(user: User, input: Incoming): Promise<OutMessage | nu
 }
 
 /** Main entry point: one incoming message → replies. Persists the user. */
-export async function handleMessage(user: User, input: Incoming): Promise<OutMessage[]> {
+export async function handleMessage(user: User, incoming: Incoming): Promise<OutMessage[]> {
+  const input = { ...incoming, text: toAsciiDigits(incoming.text) };
   user.lastInboundAt = new Date().toISOString();
   const out = await route(user, input);
   if (!user.deleted) await saveUser(user);
@@ -298,10 +333,15 @@ async function route(user: User, input: Incoming): Promise<OutMessage[]> {
   // Button taps from menus / result lists
   const opt = input.optionId ?? "";
   if (opt.startsWith("scheme:")) {
-    const s = await getScheme(opt.slice(7));
+    const s = await tappedScheme(opt);
     return s ? [{ text: schemeDetails(s, L) }] : [menu(user)];
   }
   if (opt.startsWith("menu:")) return menuAction(user, opt.slice(5));
+  const [optStep, optValue] = opt.split(":");
+  if (optValue && optStep in CHOICES) {
+    if (optStep !== user.step) return [user.step === "done" ? menu(user) : ask(user.step, L)];
+    input = { ...input, optionId: optValue };
+  }
 
   // Right to erasure: /delete asks for confirmation, then removes everything.
   if (opt === "delete:yes") {
@@ -315,13 +355,13 @@ async function route(user: User, input: Incoming): Promise<OutMessage[]> {
   }
 
   // Consent answer
-  if (opt === "consent:no" || (user.step === "consent" && /^(2|no|nahi|नहीं|ഇല്ല|വേണ്ട)$/i.test(input.text.trim()))) {
+  if (opt === "consent:no" || (user.step === "consent" && (isLabel(STR.consentNo, input.text) || /^(2|no|nahi|नहीं|ഇല്ല|വേണ്ട)$/i.test(input.text.trim())))) {
     await deleteUser(user.id); // nothing is kept without consent
     await incrementCounter("consent_declined");
     user.deleted = true;
     return [{ text: fmt(t(STR.consentDeclined, L), { url: env().baseUrl }) }];
   }
-  if (opt === "consent:yes" || (user.step === "consent" && /^(1|yes|haan|हाँ|हां|അതെ|i agree)$/i.test(input.text.trim()))) {
+  if (opt === "consent:yes" || (user.step === "consent" && (isLabel(STR.consentYes, input.text) || /^(1|yes|haan|हाँ|हां|അതെ)$/i.test(input.text.trim())))) {
     user.consentAt = new Date().toISOString();
     user.step = firstUnanswered(user.profile);
     if (user.step === "done") return [menu(user)];
@@ -382,13 +422,14 @@ async function route(user: User, input: Incoming): Promise<OutMessage[]> {
   }
 
   // Profile complete
+  if (input.optionId) return [menu(user)]; // an old button from an earlier question
   if (cmd === "start" || cmd === "menu") return [menu(user)];
   if (cmd === "schemes") return results(user);
 
   const n = Number(input.text.trim());
   if (Number.isInteger(n) && n >= 1 && n <= user.lastResults.length) {
     const s = await getScheme(user.lastResults[n - 1]);
-    if (s) return [{ text: schemeDetails(s, L) }];
+    if (s && isLive(s)) return [{ text: schemeDetails(s, L) }];
   }
 
   const matched = matchSchemes(await listSchemes(), user.profile);
@@ -403,6 +444,10 @@ async function menuAction(user: User, action: string): Promise<OutMessage[]> {
     case "schemes":
       return user.step === "done" ? results(user) : [ask(user.step, L)];
     case "update":
+      if (!user.consentAt) {
+        if (user.step !== "language") user.step = "consent";
+        return [ask(user.step, L)];
+      }
       user.profile = {};
       user.step = nextStep("language", user.profile);
       return [{ text: t(STR.intro, L) }, ask(user.step, L)];

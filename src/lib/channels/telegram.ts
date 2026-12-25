@@ -42,7 +42,7 @@ export async function sendTelegram(chatId: string, messages: OutMessage[]): Prom
     ok =
       (await call("sendMessage", {
       chat_id: chatId,
-      text: toTelegramHtml(m.text).slice(0, 4096),
+      text: toTelegramHtml(m.text.slice(0, 4096)) /* cut before adding tags, or Telegram rejects broken HTML */,
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       reply_markup: m.options?.length
